@@ -1,0 +1,14 @@
+[tools]
+go = "latest"
+
+[tasks.postinstall]
+run = "go mod tidy"
+
+[tasks.start]
+run = "go run ."
+
+[tasks.test]
+run = "go test ."
+
+[tasks.build]
+run = "go build -o daylight ."

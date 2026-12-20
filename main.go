@@ -1,12 +1,10 @@
 package main
 
 import (
-	"bufio"
+	"flag"
 	"fmt"
 	"log"
 	"os"
-	"strconv"
-	"strings"
 	"time"
 
 	ics "github.com/arran4/golang-ical"
@@ -14,39 +12,27 @@ import (
 )
 
 func main() {
-	var input string
-	reader := bufio.NewReader(os.Stdin)
-	fmt.Print("Enter coordinates (lat lng): ")
-	input, err := reader.ReadString('\n')
-	if err != nil {
-		log.Fatal(err)
-	}
+	const dateLayout = "2006-01-02"
 
-	parts := strings.Fields(strings.TrimSpace(strings.ReplaceAll(input, ",", ".")))
-	if len(parts) != 2 {
-		log.Fatal("Invalid input. Please enter as 'lat lng'")
-	}
+	lat := flag.Float64("lat", 0.00, "Latitude value of position")
+	lng := flag.Float64("lng", 0.00, "Longitude value of position")
+	startArg := flag.String("start", time.Now().Format(dateLayout), "start date (YYYY-MM-DD)")
+	flag.Parse()
 
-	lat, err := strconv.ParseFloat(strings.TrimSpace(parts[0]), 64)
-	if err != nil {
-		log.Fatal("Invalid latitude:", err)
-	}
-	lng, err := strconv.ParseFloat(strings.TrimSpace(parts[1]), 64)
-	if err != nil {
-		log.Fatal("Invalid longitude:", err)
-	}
-
-	fmt.Printf("\nGot %v, %v\n", lat, lng)
+	fmt.Printf("\nGot %v, %v\n", *lat, *lng)
 
 	cal := ics.NewCalendar()
 	cal.SetMethod(ics.MethodPublish)
 	cal.SetXWRCalName("Daylight Calendar")
 
-	loc := solar.NewLocation(lat, lng)
-	now := time.Now()
+	loc := solar.NewLocation(*lat, *lng)
 
 	// Generate events for one year
-	start := time.Date(now.Year(), time.January, 1, 0, 0, 0, 0, time.UTC)
+	start, err := time.Parse(dateLayout, *startArg)
+	if err != nil {
+		log.Fatalf("invalid --start: %v", err)
+	}
+
 	for i := range 365 {
 		date := start.AddDate(0, 0, i)
 		solarTime := solar.NewTimeFromDateTime(date)
@@ -58,19 +44,16 @@ func main() {
 		}
 		dawn, dusk := solar.DawnDusk(loc, solarTime)
 
+		elapsed := sunset.Sub(sunrise).Round(time.Second)
+
 		// 1. First Light to Sunrise
 		if !dawn.IsZero() && !sunrise.IsZero() {
-			addEvent(cal, dawn, sunrise, "First Light", "The period between dawn and sunrise.")
+			addEvent(cal, dawn, sunrise, "First Light", fmt.Sprintf("The period between dawn and sunrise. %s", elapsed.String()))
 		}
 
-		// 2. Sunrise to Sunset
-		// if !sunrise.IsZero() && !sunset.IsZero() {
-		// 	addEvent(cal, sunrise, sunset, "Daylight", "The period between sunrise and sunset.")
-		// }
-
-		// 3. Sunset to Last Light
+		// 2. Sunset to Last Light
 		if !sunset.IsZero() && !dusk.IsZero() {
-			addEvent(cal, sunset, dusk, "Last Light", "The period between sunset and dusk.")
+			addEvent(cal, sunset, dusk, "Last Light", fmt.Sprintf("The period between sunset and dusk. %s", elapsed.String()))
 		}
 	}
 
